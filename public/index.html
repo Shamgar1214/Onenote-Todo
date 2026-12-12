@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2448c9">
+<title>Todo</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="signin" class="signin" hidden>
+  <div class="signin-card">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
+    <h1>Todo</h1>
+    <p>Your OneNote to-dos, as a list you can tick, type into or write on.</p>
+    <a class="btn primary" href="/auth/login">Sign in with Microsoft</a>
+  </div>
+</div>
+
+<div id="app" class="app" hidden>
+  <nav id="groups" class="groups" aria-label="Groups">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
+      <span>Todo</span>
+      <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+    <button id="syncChip" class="sync-chip" type="button"></button>
+    <div id="groupList" class="group-list"></div>
+    <p id="noGroups" class="empty" hidden>No groups yet. Open Settings and pick the OneNote sections to track. Every page in them with a to-do shows up here.</p>
+  </nav>
+
+  <main id="pageView" class="page-view">
+    <header class="page-head">
+      <button id="backBtn" class="icon-btn back" type="button" aria-label="Back to groups"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <div class="titles">
+        <span id="crumb" class="crumb"></span>
+        <h1 id="pageTitle"></h1>
+      </div>
+      <a id="openInOneNote" class="link" target="_blank" rel="noopener">Open in OneNote</a>
+    </header>
+    <div id="items" class="items"></div>
+    <footer class="add-bar">
+      <label for="newText" class="sr">New to-do</label>
+      <input id="newText" type="text" placeholder="Add a to-do" enterkeyhint="done" autocomplete="off">
+      <button id="writeBtn" class="btn primary" type="button"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Write</span></button>
+    </footer>
+  </main>
+</div>
+
+<dialog id="inkSheet" class="sheet" aria-labelledby="inkTitle">
+  <div class="sheet-head">
+    <button id="inkCancel" class="link" type="button">Cancel</button>
+    <h2 id="inkTitle">New to-do</h2>
+    <button id="inkUndo" class="link" type="button">Undo</button>
+  </div>
+  <label class="field-label" for="inkHeading">Add under</label>
+  <select id="inkHeading"></select>
+  <div class="pad-wrap">
+    <canvas id="pad" aria-label="Handwriting pad. Write with your finger or a pen."></canvas>
+    <span class="pad-hint">Write with your finger or a pen</span>
+    <button id="inkClear" class="icon-btn pad-clear" type="button" aria-label="Clear the ink"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+  </div>
+  <div class="read-as">
+    <span class="field-label" id="readAsLabel">Read as</span>
+    <div id="candidates" class="chips"></div>
+  </div>
+  <label class="sr" for="inkText">To-do text</label>
+  <input id="inkText" type="text" placeholder="What you wrote">
+  <label class="check-row"><input id="keepInk" type="checkbox" checked> Keep my ink as a picture in OneNote too</label>
+  <button id="inkAdd" class="btn primary wide" type="button" disabled>Add to-do</button>
+</dialog>
+
+<dialog id="settings" class="sheet" aria-labelledby="settingsTitle">
+  <div class="sheet-head">
+    <span></span>
+    <h2 id="settingsTitle">Settings</h2>
+    <button id="settingsClose" class="link" type="button">Done</button>
+  </div>
+  <p class="muted">Pick the OneNote sections to track. Each page in them that has a to-do becomes a group.</p>
+  <div id="sectionList" class="section-list"><p class="muted">Loading your notebooks…</p></div>
+  <h3 class="sub-head">Connected apps (MCP)</h3>
+  <p class="muted small">Add this address as a custom connector in Claude (or any MCP app) to let it read and edit your OneNote. You'll approve it here once.</p>
+  <div class="mcp-url"><code id="mcpUrl"></code><button id="mcpCopy" class="link" type="button">Copy</button></div>
+  <div id="connList" class="conn-list"></div>
+  <p id="account" class="muted small"></p>
+  <button id="signOut" class="btn wide" type="button">Sign out</button>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/ink.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+	"name": "onenote-todo",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Personal todo web app with two-way OneNote sync: each OneNote page is a group, to-do tags are the checkboxes, and you can add a to-do by hand.",
+	"scripts": {
+		"deploy": "wrangler deploy",
+		"dev": "wrangler dev",
+		"db:migrate:local": "wrangler d1 migrations apply onenote-todo --local",
+		"db:migrate:remote": "wrangler d1 migrations apply onenote-todo --remote",
+		"test": "vitest run",
+		"type-check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@cloudflare/workers-oauth-provider": "^1.4.2",
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"hono": "^4.13.23",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261201.1",
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.171.0"
+	}
+}

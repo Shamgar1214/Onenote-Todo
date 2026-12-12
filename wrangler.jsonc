@@ -1,0 +1,56 @@
+/**
+ * Wrangler config for OneNote Todo (personal todo app with two-way OneNote sync).
+ * Deploy with `npm run deploy` after filling in the placeholders below.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "onenote-todo",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+
+  // The app itself (HTML/JS/CSS). /api/* and /auth/* go to the Worker first.
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*", "/mcp", "/mcp/*", "/authorize", "/oauth/*", "/.well-known/*"]
+  },
+
+  // Items, pages, sections and the encrypted Microsoft refresh token.
+  // Create with `npx wrangler d1 create onenote-todo` and paste the id here.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "onenote-todo", "database_id": "<your-d1-database-id>", "migrations_dir": "migrations" }
+  ],
+
+
+  // OAuth for the MCP endpoint (/mcp): registered clients, grants and token hashes. Create with `npx wrangler kv namespace create OAUTH_KV`.
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "<your-kv-namespace-id>" }
+  ],
+
+  // Poll OneNote every 5 minutes (it has no change notifications). The app also syncs when opened.
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  "vars": {
+    // Public address of this Worker. Microsoft's redirect URI must be PUBLIC_URL + "/auth/callback", exactly.
+    "PUBLIC_URL": "https://onenote-todo.<your-subdomain>.workers.dev",
+    // The one Microsoft account allowed in (the account your OneNote is on).
+    "ALLOWED_ACCOUNT": "you@outlook.com",
+    // Application (client) ID from your Microsoft app registration.
+    "MS_CLIENT_ID": "<your-application-client-id>",
+    "MS_TENANT": "consumers",
+    // Optional handwriting reader: Azure AI Vision endpoint (key goes in the AZURE_VISION_KEY secret).
+    "AZURE_VISION_ENDPOINT": ""
+  },
+
+  "observability": { "enabled": true },
+  "dev": { "port": 8791 }
+
+  /**
+   * Secrets (Cloudflare dashboard → Worker → Settings → Variables and Secrets, or `npx wrangler secret put NAME`):
+   *   MS_CLIENT_SECRET   — client secret from the Microsoft app registration
+   *   SESSION_SECRET     — long random string (signs your sign-in cookie, encrypts the stored refresh token)
+   *   AZURE_VISION_KEY   — optional, key for AZURE_VISION_ENDPOINT
+   */
+}
