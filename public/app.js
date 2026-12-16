@@ -23,10 +23,23 @@
 
   async function api(method, url, body) {
     var r = await fetch(url, { method: method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
-    if (r.status === 401) { showSignIn(); throw new Error("signed-out"); }
+    if (r.status === 401) { showSignIn(); var err401 = new Error("signed-out"); err401.status = 401; throw err401; }
     var j = await r.json().catch(function () { return {}; });
-    if (!r.ok) throw new Error(j.error || ("Error " + r.status));
+    if (!r.ok) {
+      var err = new Error(j.error || ("Error " + r.status));
+      err.status = r.status;
+      err.retryAfterMs = retryAfterMs(r);
+      throw err;
+    }
     return j;
+  }
+  function retryAfterMs(r) {
+    var h = r.headers && r.headers.get ? r.headers.get("Retry-After") : null;
+    if (!h) return null;
+    var secs = Number(h);
+    if (Number.isFinite(secs)) return Math.max(0, secs * 1000);
+    var at = Date.parse(h);
+    return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
   }
 
   // ---------- offline queue ----------
@@ -35,16 +48,30 @@
     save("outbox", S.outbox);
     flush();
   }
+  var RETRY_BASE_MS = 2000, RETRY_MAX_MS = 60000;
+  function flushDelayMs(e) {
+    if (e && e.retryAfterMs != null) return e.retryAfterMs;
+    flush._failures = (flush._failures || 0) + 1;
+    return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * Math.pow(2, flush._failures - 1));
+  }
+  function scheduleFlushRetry(ms) {
+    clearTimeout(flush._retryT);
+    flush.retryAt = Date.now() + ms;
+    flush._retryT = setTimeout(function () { flush.retryAt = 0; flush._retryT = null; flush(); }, ms);
+  }
+  function isRetryable(e) { return e.status === 429 || (e.status >= 500 && e.status < 600); }
+  function isNetworkError(e) { return !e.status || /Failed to fetch|NetworkError|Load failed/i.test(e.message || ""); }
   async function flush() {
     if (flush.busy || !navigator.onLine) return renderSync();
+    if (flush.retryAt && flush.retryAt > Date.now()) return renderSync();
     flush.busy = true;
     try {
       while (S.outbox.length) {
         var op = S.outbox[0];
-        try { await api(op.method, op.url, op.body); }
+        try { await api(op.method, op.url, op.body); flush._failures = 0; }
         catch (e) {
           if (e.message === "signed-out") break;
-          if (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(e.message)) break;
+          if (!navigator.onLine || isNetworkError(e) || isRetryable(e)) { scheduleFlushRetry(flushDelayMs(e)); break; }
           toast("Couldn't save a change: " + e.message);
         }
         S.outbox.shift();
@@ -100,7 +127,7 @@
     var waiting = S.outbox.length + (S.items || []).filter(function (i) { return i.unsent; }).length;
     if (S.syncing) { c.classList.add("busy"); c.textContent = "Syncing with OneNote…"; }
     else if (!navigator.onLine) { c.classList.add("warn"); c.textContent = "Offline" + (S.outbox.length ? " · " + S.outbox.length + " change(s) waiting" : ""); }
-    else if (S.state && S.state.backoffUntil && S.state.backoffUntil > Date.now()) { c.classList.add("warn"); c.textContent = "OneNote asked us to slow down · retrying soon"; }
+    else if ((flush.retryAt && flush.retryAt > Date.now()) || (S.state && S.state.backoffUntil && S.state.backoffUntil > Date.now())) { c.classList.add("warn"); c.textContent = "OneNote asked us to slow down · retrying soon"; }
     else if (waiting) { c.classList.add("busy"); c.textContent = waiting + " change(s) going to OneNote"; }
     else { c.textContent = "Synced with OneNote " + ago(S.state && S.state.lastSync); }
     c.setAttribute("aria-label", c.textContent + ". Sync now");
