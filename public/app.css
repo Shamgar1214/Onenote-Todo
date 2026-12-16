@@ -25,9 +25,13 @@ button{font:inherit;color:inherit}
 .groups{width:300px;flex:none;background:var(--card);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:14px;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:0 6px;font-weight:700;font-size:17px}
 .brand .icon-btn{margin-left:auto}
-.sync-chip{align-self:flex-start;border:none;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;background:var(--ok-soft);color:var(--ok);min-height:32px}
+.sync-chip{align-self:flex-start;border:1px solid transparent;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;background:var(--ok-soft);color:var(--ok);min-height:32px}
 .sync-chip.warn{background:var(--warn-soft);color:var(--warn)}
 .sync-chip.busy{background:var(--accent-soft);color:var(--accent)}
+.sync-chip.offline{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.sync-chip.waiting{background:var(--accent);color:#fff}
+.sync-chip.conflict{background:var(--warn-soft);color:var(--warn);border:2px solid var(--warn);font-weight:700}
+.page-status{display:none}
 .group-list{display:flex;flex-direction:column;gap:14px}
 .grp-section{display:flex;flex-direction:column;gap:2px}
 .grp-section h3{margin:0;padding:0 8px 4px;font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
@@ -35,6 +39,7 @@ button{font:inherit;color:inherit}
 .grp:hover{background:#00000006}
 .grp.active{background:var(--accent-soft);font-weight:600}
 .grp .count{font-size:12px;color:var(--accent);font-weight:600}
+.grp .pend{flex:none;font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 8px;font-weight:600}
 .grp .count.zero{color:var(--muted);font-weight:400}
 .empty{color:var(--muted);font-size:14px;line-height:1.5;padding:0 8px}
 
@@ -96,6 +101,7 @@ select,#inkText{min-height:44px;padding:0 12px;border:1px solid var(--line2);bor
   .app:not(.show-page) .page-view{display:none}
   .back{display:inline-flex;margin-left:-12px}
   .page-head{padding:16px 16px 8px}
+  .page-status{display:block;padding:0 16px 8px}
   .page-head h1{font-size:22px}
   .page-head .link{display:none}
   .items{padding:4px 12px 12px}

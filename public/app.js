@@ -121,16 +121,24 @@
   }
 
   function renderSync() {
-    var c = $("syncChip");
-    if (!c) return;
-    c.className = "sync-chip";
-    var waiting = S.outbox.length + (S.items || []).filter(function (i) { return i.unsent; }).length;
-    if (S.syncing) { c.classList.add("busy"); c.textContent = "Syncing with OneNote…"; }
-    else if (!navigator.onLine) { c.classList.add("warn"); c.textContent = "Offline" + (S.outbox.length ? " · " + S.outbox.length + " change(s) waiting" : ""); }
-    else if ((flush.retryAt && flush.retryAt > Date.now()) || (S.state && S.state.backoffUntil && S.state.backoffUntil > Date.now())) { c.classList.add("warn"); c.textContent = "OneNote asked us to slow down · retrying soon"; }
-    else if (waiting) { c.classList.add("busy"); c.textContent = waiting + " change(s) going to OneNote"; }
-    else { c.textContent = "Synced with OneNote " + ago(S.state && S.state.lastSync); }
-    c.setAttribute("aria-label", c.textContent + ". Sync now");
+    var chips = ["syncChip", "syncChipPage"].map(function (id) { return $(id); }).filter(Boolean);
+    if (!chips.length) return;
+    var queuedIds = {};
+    S.outbox.forEach(function (op) { if (op.method === "PATCH") queuedIds[op.url.split("/").pop()] = 1; else if (op.body && op.body.id) queuedIds[op.body.id] = 1; });
+    var waiting = S.outbox.length + (S.items || []).filter(function (i) { return i.unsent && !queuedIds[i.id]; }).length;
+    var conflicts = (S.items || []).filter(function (i) { return i.conflictText; }).length;
+    var cls = "", text;
+    if (S.syncing) { cls = "busy"; text = "Syncing with OneNote…"; }
+    else if (conflicts) { cls = "conflict"; text = "Conflict: changed in both places (" + conflicts + ")"; }
+    else if (!navigator.onLine) { cls = "offline"; text = "Offline: no connection" + (S.outbox.length ? " · " + S.outbox.length + " change(s) saved on this phone" : ""); }
+    else if ((flush.retryAt && flush.retryAt > Date.now()) || (S.state && S.state.backoffUntil && S.state.backoffUntil > Date.now())) { cls = "warn"; text = "OneNote asked us to slow down · retrying soon"; }
+    else if (waiting) { cls = "waiting"; text = "Waiting to sync: " + waiting + " change(s) not in OneNote yet"; }
+    else { text = "Synced with OneNote " + ago(S.state && S.state.lastSync); }
+    chips.forEach(function (c) {
+      c.className = "sync-chip" + (cls ? " " + cls : "");
+      c.textContent = text;
+      c.setAttribute("aria-label", text + ". Sync now");
+    });
   }
 
   function renderGroups() {
@@ -146,6 +154,7 @@
         var a = el("a", "grp" + (p.page_id === S.pageId ? " active" : ""));
         a.href = "#/page/" + encodeURIComponent(p.page_id);
         a.appendChild(el("span", null, p.title));
+        if (p.unsent) a.appendChild(el("span", "pend", p.unsent + " waiting"));
         a.appendChild(el("span", "count" + (p.open_count ? "" : " zero"), p.open_count ? String(p.open_count) : "done"));
         a.addEventListener("click", function (e) { e.preventDefault(); openPage(p.page_id, true); });
         sec.appendChild(a);
@@ -233,12 +242,12 @@
     if (it.ink || it.unsent) {
       var m = el("div", "meta");
       if (it.ink) { var img = el("img", "ink-thumb"); img.src = it.ink; img.alt = "Your handwriting for this to-do"; m.appendChild(img); }
-      if (it.unsent) m.appendChild(el("span", null, "Not in OneNote yet"));
+      if (it.unsent) m.appendChild(el("span", null, navigator.onLine ? "Waiting to sync: not in OneNote yet" : "Offline: not in OneNote yet"));
       body.appendChild(m);
     }
     if (it.conflictText) {
       var c = el("div", "conflict");
-      c.appendChild(el("span", null, "Changed in both places. OneNote's words kept; yours were: “" + it.conflictText + "”"));
+      c.appendChild(el("span", null, "Conflict: changed in both places. OneNote's words kept; yours were: “" + it.conflictText + "”"));
       var mine = el("button", "link", "Use mine"); mine.type = "button";
       mine.addEventListener("click", function () { change(it, { text: it.conflictText, dismissConflict: true }); });
       var ok = el("button", "link", "Keep OneNote's"); ok.type = "button";
@@ -399,6 +408,7 @@
     if (m) openPage(decodeURIComponent(m[1]), false); else { S.pageId = null; $("app").classList.remove("show-page"); renderGroups(); }
   });
   $("syncChip").addEventListener("click", syncNow);
+  $("syncChipPage").addEventListener("click", syncNow);
   document.addEventListener("visibilitychange", function () { if (!document.hidden && S.state) { flush(); syncNow(); } });
   setInterval(function () { if (!document.hidden) { renderSync(); refreshPage(); } }, 60000);
   setInterval(function () { if (!document.hidden) syncNow(); }, 5 * 60000);
