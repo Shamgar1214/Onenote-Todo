@@ -207,3 +207,39 @@ describe("token refresh scopes", () => {
 		expect(await hasTasksScope(env)).toBe(false);
 	});
 });
+
+describe("planner To Do access (PlannerTodo entrypoint helpers)", () => {
+	let env: Env;
+	beforeEach(async () => {
+		env = makeEnv();
+		await signIn(env, "fake", SCOPES);
+	});
+
+	it("finds or makes the named list", async () => {
+		const { ensureList } = await import("../src/planner");
+		const id = await ensureList(env, "Planner");
+		expect(await ensureList(env, "planner")).toBe(id);
+		expect(await ensureList(env, "Tasks")).toBe("L1");
+	});
+
+	it("creates, reads back, updates and deletes a task", async () => {
+		const p = await import("../src/planner");
+		const list = await p.ensureList(env, "Planner");
+		const t = await p.createTask(env, list, { title: "Ship it", due: "2026-12-24", important: true, notes: "AgentHub 2.0", link: { url: "https://planner.example/#/tasks?t=1", name: "Open" } });
+		expect(t).toMatchObject({ title: "Ship it", done: false, important: true, due: "2026-12-24", notes: "AgentHub 2.0" });
+		const posted = (await (await fetch(MOCK + "/_state")).json()).todo.calls.filter((x: any) => x.method === "POST").at(-1);
+		expect(posted.body.linkedResources[0]).toMatchObject({ webUrl: "https://planner.example/#/tasks?t=1", applicationName: "Projects planner" });
+		expect((await p.listTasks(env, list)).map((x) => x.id)).toContain(t.id);
+		const u = await p.updateTask(env, list, t.id, { done: true, due: null });
+		expect(u).toMatchObject({ done: true, due: null });
+		expect(await p.deleteTask(env, list, t.id)).toBe(true);
+		expect(await p.deleteTask(env, list, t.id)).toBe(false);
+		expect(await p.updateTask(env, list, t.id, { done: false })).toBeNull();
+	});
+
+	it("rejects a bad due date", async () => {
+		const p = await import("../src/planner");
+		const list = await p.ensureList(env, "Planner");
+		await expect(p.createTask(env, list, { title: "x", due: "Dec 24" })).rejects.toThrow(/YYYY-MM-DD/);
+	});
+});

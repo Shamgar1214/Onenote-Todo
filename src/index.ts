@@ -15,6 +15,9 @@ import { loadInk, recognize, storeInk } from "./ink";
 import type { Item } from "./merge";
 import { backoffUntil, pullPage, runSync } from "./sync";
 
+// Private To Do access for the projects planner (service binding only, no HTTP route).
+export { PlannerTodo } from "./planner-rpc";
+
 type C = Context<{ Bindings: OAuthEnv; Variables: { account: string } }>;
 const app = new Hono<{ Bindings: OAuthEnv; Variables: { account: string } }>();
 
