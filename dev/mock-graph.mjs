@@ -43,7 +43,7 @@ const srv = http.createServer(async (req, res) => {
   if (p.includes('/me/todo/')) {
     if ((req.headers.authorization || '').includes('notasks')) return send(403, { error: { code: 'Forbidden', message: 'Access is denied.' } });
     const td = state.todo;
-    if (p.endsWith('/me/todo/lists') && req.method === 'POST') { const b = JSON.parse(body.toString()); const l = { id: 'L' + (++n), displayName: b.displayName, wellknownListName: 'none', isOwner: true, isShared: false }; td.lists.push(l); return send(201, l); }
+    if (p.endsWith('/me/todo/lists') && req.method === 'POST') { const b = JSON.parse(body.toString()); const l = { id: 'LP' + (++n), displayName: b.displayName, wellknownListName: 'none', isOwner: true, isShared: false }; td.lists.push(l); return send(201, l); }
     if (p.endsWith('/me/todo/lists')) return send(200, { value: td.lists });
     const m = p.match(/\/me\/todo\/lists\/([^/]+)\/tasks(?:\/([^/]+))?$/);
     if (!m || !td.lists.some((l) => l.id === m[1])) return send(404, { error: { code: 'ResourceNotFound', message: 'not found' } });
