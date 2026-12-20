@@ -43,6 +43,7 @@ const srv = http.createServer(async (req, res) => {
   if (p.includes('/me/todo/')) {
     if ((req.headers.authorization || '').includes('notasks')) return send(403, { error: { code: 'Forbidden', message: 'Access is denied.' } });
     const td = state.todo;
+    if (p.endsWith('/me/todo/lists') && req.method === 'POST') { const b = JSON.parse(body.toString()); const l = { id: 'L' + (++n), displayName: b.displayName, wellknownListName: 'none', isOwner: true, isShared: false }; td.lists.push(l); return send(201, l); }
     if (p.endsWith('/me/todo/lists')) return send(200, { value: td.lists });
     const m = p.match(/\/me\/todo\/lists\/([^/]+)\/tasks(?:\/([^/]+))?$/);
     if (!m || !td.lists.some((l) => l.id === m[1])) return send(404, { error: { code: 'ResourceNotFound', message: 'not found' } });
@@ -54,7 +55,7 @@ const srv = http.createServer(async (req, res) => {
       const v = list.filter((t) => f === "status ne 'completed'" ? t.status !== 'completed' : f === "status eq 'completed'" ? t.status === 'completed' : true);
       return send(200, { value: v });
     }
-    if (!m[2] && req.method === 'POST') { const t = { id: 't' + (++n), status: 'notStarted', importance: 'normal', createdDateTime: new Date().toISOString(), body: { content: '', contentType: 'text' }, ...b }; list.push(t); return send(201, t); }
+    if (!m[2] && req.method === 'POST') { const t = { id: 't' + (++n), status: 'notStarted', importance: 'normal', createdDateTime: new Date().toISOString(), lastModifiedDateTime: new Date().toISOString(), body: { content: '', contentType: 'text' }, ...b }; list.push(t); return send(201, t); }
     const t = list.find((x) => x.id === m[2]);
     if (!t) return send(404, { error: { code: 'ResourceNotFound', message: 'task not found' } });
     if (req.method === 'PATCH') { Object.assign(t, b); for (const k of Object.keys(b)) if (b[k] === null) delete t[k]; if (b.status === 'completed') t.completedDateTime = { dateTime: '2026-12-12T15:30:00.0000000', timeZone: 'UTC' }; return send(200, t); }
