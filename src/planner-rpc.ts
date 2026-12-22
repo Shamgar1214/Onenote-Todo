@@ -5,6 +5,7 @@
  */
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Env } from "./env";
+import { contactsStatus, listContacts } from "./contacts";
 import { createTask, deleteTask, ensureList, listTasks, updateTask, type PlannerTodoFields } from "./planner";
 
 export class PlannerTodo extends WorkerEntrypoint<Env> {
@@ -12,6 +13,8 @@ export class PlannerTodo extends WorkerEntrypoint<Env> {
 	async signedIn(): Promise<boolean> {
 		return !!(await this.env.DB.prepare("SELECT 1 FROM auth WHERE id = 1").first());
 	}
+	contactsStatus() { return contactsStatus(this.env); }
+	listContacts() { return listContacts(this.env); }
 	ensureList(name: string) { return ensureList(this.env, name); }
 	listTasks(listId: string) { return listTasks(this.env, listId); }
 	createTask(listId: string, fields: PlannerTodoFields) { return createTask(this.env, listId, fields); }

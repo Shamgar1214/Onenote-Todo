@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildServer } from "../src/mcp";
-import { BASE_SCOPES, SCOPES, graph, hasTasksScope, saveTokens } from "../src/graph";
+import { BASE_SCOPES, CONTACTS_SCOPE, SCOPES, graph, hasContactsScope, hasTasksScope, saveTokens, signInScopes } from "../src/graph";
 import { encrypt } from "../src/crypto";
 import type { Env } from "../src/env";
 
@@ -205,6 +205,59 @@ describe("token refresh scopes", () => {
 		expect(r.ok).toBe(true);
 		expect(asked).toEqual([SCOPES, BASE_SCOPES]);
 		expect(await hasTasksScope(env)).toBe(false);
+	});
+});
+
+describe("planner Outlook contacts (read-only, opt-in)", () => {
+	const WITH = `${SCOPES} ${CONTACTS_SCOPE}`;
+	it("a normal sign-in never asks for contacts, until they were approved once", async () => {
+		const env = makeEnv();
+		await signIn(env, "fake", SCOPES);
+		expect(await signInScopes(env, false)).toBe(SCOPES);
+		expect(await signInScopes(env, true)).toBe(WITH);
+		await saveTokens(env, "me@example.com", { access_token: "a", refresh_token: "r", expires_in: 3600, scope: WITH });
+		expect(await signInScopes(env, false)).toBe(WITH);
+	});
+
+	it("without approval: says so, gives the approval link, reads nothing", async () => {
+		const { contactsStatus, listContacts } = await import("../src/contacts");
+		const env = makeEnv();
+		await signIn(env, "fake", SCOPES);
+		expect(await contactsStatus(env)).toEqual({ granted: false, connect_url: "https://app.example/auth/login?contacts=1" });
+		expect(await listContacts(env)).toEqual({ granted: false, contacts: [] });
+	});
+
+	it("with approval: every page and folder, one email and phone each, unnamed ones left out", async () => {
+		const { contactsStatus, listContacts } = await import("../src/contacts");
+		const env = makeEnv();
+		await signIn(env, "fake", WITH);
+		expect((await contactsStatus(env)).granted).toBe(true);
+		expect((await listContacts(env)).contacts).toEqual([
+			{ name: "Ann Lee", email: "ann@example.com", phone: "555-0101", company: "Acme", title: "Pilot" },
+			{ name: "Bo Diaz", email: "bo@example.com", phone: "555-0102", company: "", title: "" },
+			{ name: "Cy Ode", email: "", phone: "555-0103", company: "", title: "" },
+		]);
+		const env2 = makeEnv();
+		await signIn(env2, "fake-nocontacts", WITH);
+		expect(await listContacts(env2)).toEqual({ granted: false, contacts: [] });
+	});
+
+	it("if contacts access is taken back, To Do and OneNote keep working", async () => {
+		const env = makeEnv();
+		await signIn(env, "old", WITH, 1);
+		const asked: string[] = [];
+		const realFetch = globalThis.fetch;
+		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+			if (!String(input).startsWith("https://login.microsoftonline.com/")) return realFetch(input as any, init);
+			const scope = new URLSearchParams(String(init?.body)).get("scope")!;
+			asked.push(scope);
+			if (scope.includes(CONTACTS_SCOPE)) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+			return new Response(JSON.stringify({ access_token: "new", refresh_token: "r2", expires_in: 3600, scope }));
+		});
+		try { expect((await graph(env, "/me/onenote/notebooks")).ok).toBe(true); } finally { vi.unstubAllGlobals(); }
+		expect(asked).toEqual([WITH, SCOPES]);
+		expect(await hasTasksScope(env)).toBe(true);
+		expect(await hasContactsScope(env)).toBe(false);
 	});
 });
 
