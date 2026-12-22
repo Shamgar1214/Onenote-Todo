@@ -43,6 +43,9 @@ const srv = http.createServer(async (req, res) => {
   if (/\/me\/contact(s|Folders)/.test(p)) {
     if ((req.headers.authorization || '').includes('nocontacts')) return send(403, { error: { code: 'ErrorAccessDenied' } });
     if (p.endsWith('/contactFolders')) return send(200, { value: [{ id: 'F1' }] });
+    if (p.endsWith('/contactFolders/F1/childFolders')) return send(200, { value: [{ id: 'F2' }] });
+    if (p.endsWith('/childFolders')) return send(200, { value: [] });
+    if (p.endsWith('/contactFolders/F2/contacts')) return send(200, { value: [{ id: 'c5', displayName: 'Dee Fox', emailAddresses: [] }] });
     if (p.endsWith('/contactFolders/F1/contacts')) return send(200, { value: [{ id: 'c3', displayName: '', givenName: 'Cy', surname: 'Ode', emailAddresses: [], mobilePhone: null, businessPhones: ['555-0103'], homePhones: [] }] });
     if (url.searchParams.get('$skip')) return send(200, { value: [{ id: 'c2', displayName: 'Bo Diaz', emailAddresses: [{ address: 'bo@example.com' }], mobilePhone: null, businessPhones: [], homePhones: ['555-0102'] }, { id: 'c4', displayName: '', emailAddresses: [] }] });
     return send(200, { value: [{ id: 'c1', displayName: 'Ann Lee', emailAddresses: [{ address: 'ann@example.com' }], mobilePhone: '555-0101', businessPhones: ['555-9'], homePhones: [], companyName: 'Acme', jobTitle: 'Pilot' }], '@odata.nextLink': `http://${req.headers.host}/v1.0/me/contacts?$skip=1` });
