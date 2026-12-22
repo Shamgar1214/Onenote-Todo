@@ -9,6 +9,8 @@ export const BASE_SCOPES = "offline_access User.Read Notes.ReadWrite";
 export const TASKS_SCOPE = "Tasks.ReadWrite";
 /** Asked for at sign-in. */
 export const SCOPES = `${BASE_SCOPES} ${TASKS_SCOPE}`;
+/** Read-only contacts for the planner's import. Never part of a normal sign-in: asked for only at /auth/login?contacts=1. */
+export const CONTACTS_SCOPE = "Contacts.Read";
 const SCOPES_KEY = "ms_scopes";
 
 /** "https://graph.microsoft.com/Notes.ReadWrite openid" -> ["notes.readwrite", "openid"] */
@@ -24,6 +26,16 @@ async function grantedScopes(env: Env): Promise<string[] | null> {
 /** True when the stored Microsoft sign-in includes To Do access. */
 export async function hasTasksScope(env: Env): Promise<boolean> {
 	return (await grantedScopes(env))?.includes(TASKS_SCOPE.toLowerCase()) ?? false;
+}
+
+/** True when the stored Microsoft sign-in may read Outlook contacts. */
+export async function hasContactsScope(env: Env): Promise<boolean> {
+	return (await grantedScopes(env))?.includes(CONTACTS_SCOPE.toLowerCase()) ?? false;
+}
+
+/** What a sign-in asks for. Contacts stays in once approved, so signing in again doesn't quietly drop it. */
+export async function signInScopes(env: Env, contacts: boolean): Promise<string> {
+	return contacts || (await hasContactsScope(env)) ? `${SCOPES} ${CONTACTS_SCOPE}` : SCOPES;
 }
 
 export class NeedsTasksConsent extends Error {
@@ -57,9 +69,9 @@ interface TokenResponse {
 	error_description?: string;
 }
 
-export async function exchangeCode(env: Env, code: string, verifier: string): Promise<TokenResponse> {
-	const t = await tokenCall(env, { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: env.PUBLIC_URL + "/auth/callback" });
-	if (!t.scope) t.scope = SCOPES; // Microsoft normally says what was granted; if not, assume what we asked for
+export async function exchangeCode(env: Env, code: string, verifier: string, scope = SCOPES): Promise<TokenResponse> {
+	const t = await tokenCall(env, { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: env.PUBLIC_URL + "/auth/callback" }, scope);
+	if (!t.scope) t.scope = scope; // Microsoft normally says what was granted; if not, assume what we asked for
 	return t;
 }
 
@@ -93,16 +105,21 @@ async function accessToken(env: Env, forceRefresh = false): Promise<string> {
 	// Ask only for what this sign-in was granted: asking for an unapproved scope (To Do, on a sign-in from before it was added)
 	// makes Microsoft refuse the whole refresh, which would stop OneNote sync too.
 	const granted = await grantedScopes(env);
-	const scope = granted?.includes(TASKS_SCOPE.toLowerCase()) ? SCOPES : BASE_SCOPES;
-	let t: TokenResponse;
-	try {
-		t = await tokenCall(env, { grant_type: "refresh_token", refresh_token: refresh }, scope);
-	} catch (e) {
-		if (scope === BASE_SCOPES) throw e;
-		// To Do access was taken back on Microsoft's side: keep OneNote going without it.
-		t = await tokenCall(env, { grant_type: "refresh_token", refresh_token: refresh }, BASE_SCOPES);
-		if (!t.scope) t.scope = BASE_SCOPES;
+	const base = granted?.includes(TASKS_SCOPE.toLowerCase()) ? SCOPES : BASE_SCOPES;
+	// If contacts or To Do access was taken back on Microsoft's side, step down one at a time and keep the rest going.
+	const contacts = granted?.includes(CONTACTS_SCOPE.toLowerCase()) ? ` ${CONTACTS_SCOPE}` : "";
+	const tries = [...new Set([base + contacts, base, BASE_SCOPES + contacts, BASE_SCOPES])];
+	let t: TokenResponse | undefined;
+	for (const [i, scope] of tries.entries()) {
+		try {
+			t = await tokenCall(env, { grant_type: "refresh_token", refresh_token: refresh }, scope);
+			if (i > 0 && !t.scope) t.scope = scope;
+			break;
+		} catch (e) {
+			if (i === tries.length - 1) throw e;
+		}
 	}
+	if (!t) throw new NotSignedIn();
 	await saveTokens(env, row.account, t, refresh);
 	return t.access_token;
 }

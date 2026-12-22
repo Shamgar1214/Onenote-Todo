@@ -27,6 +27,8 @@ Claude (MCP client) ──►  /mcp  (OAuth 2.1 via workers-oauth-provider, gran
 
 **Scope degradation.** The app records which Graph scopes Microsoft actually granted and refreshes with only those, so OneNote sync keeps working on an older sign-in without To Do access, and the To Do tools explain how to re-consent.
 
+**Outlook contacts (optional).** `/auth/login?contacts=1` also asks for `Contacts.Read` (read-only). A normal sign-in never asks for it unless it was approved before. The projects planner uses it for "Import from Outlook" on its Contacts page, over its service binding (`src/contacts.ts`); there is no HTTP route or MCP tool for contacts, and nothing is stored.
+
 ## MCP tools
 
 | Area | Tools |
@@ -49,7 +51,7 @@ npm test
 
 ## Deploy your own
 
-1. **Microsoft app registration** (entra.microsoft.com → App registrations): personal accounts, Web redirect URI `https://onenote-todo.<your-subdomain>.workers.dev/auth/callback`, and a client secret. Delegated permissions: `Notes.ReadWrite`, `Tasks.ReadWrite`, `User.Read`, `offline_access`.
+1. **Microsoft app registration** (entra.microsoft.com → App registrations): personal accounts, Web redirect URI `https://onenote-todo.<your-subdomain>.workers.dev/auth/callback`, and a client secret. Delegated permissions: `Notes.ReadWrite`, `Tasks.ReadWrite`, `User.Read`, `offline_access`, and `Contacts.Read` if the planner should import Outlook contacts.
 2. **Cloudflare resources**: `npx wrangler d1 create onenote-todo` and `npx wrangler kv namespace create OAUTH_KV`, then paste both ids into `wrangler.jsonc`.
 3. **Config**: in `wrangler.jsonc` set `PUBLIC_URL`, `ALLOWED_ACCOUNT` (the Microsoft account your OneNote is on) and `MS_CLIENT_ID`. Set your time zone in `src/mstodo.ts`.
 4. **Secrets**: `npx wrangler secret put MS_CLIENT_SECRET` and `npx wrangler secret put SESSION_SECRET` (a long random string).

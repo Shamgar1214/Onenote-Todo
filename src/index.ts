@@ -10,7 +10,7 @@ import { addItem, changeItem, type ItemChange, type NewItem } from "./todos";
 import type { Env } from "./env";
 import { handleMcp } from "./mcp";
 import { decideConsent, OWNER, provider, showConsent, type OAuthEnv } from "./oauth";
-import { authority, exchangeCode, listSections, me, NotSignedIn, saveTokens, SCOPES, Throttled } from "./graph";
+import { authority, exchangeCode, hasContactsScope, listSections, me, NotSignedIn, saveTokens, signInScopes, Throttled } from "./graph";
 import { loadInk, recognize, storeInk } from "./ink";
 import type { Item } from "./merge";
 import { backoffUntil, pullPage, runSync } from "./sync";
@@ -32,14 +32,17 @@ app.get("/auth/login", async (c) => {
 	// After sign-in, go back to an MCP connection request if that's what sent you here. Only /authorize is allowed.
 	const nextRaw = c.req.query("next") ?? "";
 	const next = nextRaw.startsWith("/auth/authorize?") && !nextRaw.includes("|") ? nextRaw : "";
-	setCookie(c, "oauth", await sign(c.env.SESSION_SECRET, `${state}|${verifier}|${next}`), { ...cookieOpts, maxAge: 600 });
+	// ?contacts=1 (linked from the planner's Contacts page) also asks for read-only access to Outlook contacts.
+	const contacts = c.req.query("contacts") === "1";
+	const scope = await signInScopes(c.env, contacts);
+	setCookie(c, "oauth", await sign(c.env.SESSION_SECRET, `${state}|${verifier}|${next}|${contacts ? "contacts" : ""}|${scope}`), { ...cookieOpts, maxAge: 600 });
 	const u = new URL(authority(c.env) + "/authorize");
 	u.search = new URLSearchParams({
 		client_id: c.env.MS_CLIENT_ID,
 		response_type: "code",
 		redirect_uri: c.env.PUBLIC_URL + "/auth/callback",
 		response_mode: "query",
-		scope: SCOPES,
+		scope,
 		state,
 		code_challenge: await pkceChallenge(verifier),
 		code_challenge_method: "S256",
@@ -50,11 +53,11 @@ app.get("/auth/login", async (c) => {
 app.get("/auth/callback", async (c) => {
 	const saved = await verify(c.env.SESSION_SECRET, getCookie(c, "oauth"));
 	deleteCookie(c, "oauth", { path: "/" });
-	const [state, verifier, next] = saved?.split("|") ?? [];
+	const [state, verifier, next, contacts, scope] = saved?.split("|") ?? [];
 	if (!state || state !== c.req.query("state")) return c.text("Sign-in expired. Go back and try again.", 400);
 	const err = c.req.query("error");
 	if (err) return c.text(`Microsoft said: ${c.req.query("error_description") ?? err}`, 400);
-	const tokens = await exchangeCode(c.env, c.req.query("code") ?? "", verifier);
+	const tokens = await exchangeCode(c.env, c.req.query("code") ?? "", verifier, scope || undefined);
 	const who = await me(c.env, tokens.access_token);
 	const account = (who.userPrincipalName || who.mail || "").toLowerCase();
 	const allowed = (c.env.ALLOWED_ACCOUNT || "").toLowerCase().trim();
@@ -64,6 +67,7 @@ app.get("/auth/callback", async (c) => {
 	await saveTokens(c.env, account, tokens);
 	const exp = Date.now() + SESSION_DAYS * 86_400_000;
 	setCookie(c, "session", await sign(c.env.SESSION_SECRET, `${account}|${exp}`), { ...cookieOpts, maxAge: SESSION_DAYS * 86_400 });
+	if (contacts) return c.text((await hasContactsScope(c.env)) ? "Done. The planner can now read your Outlook contacts, and can't change them. Close this tab and go back to it." : "Microsoft signed you in but didn't give access to contacts. Go back to the planner and try again.");
 	return c.redirect(next && next.startsWith("/auth/authorize?") ? next : "/");
 });
 
