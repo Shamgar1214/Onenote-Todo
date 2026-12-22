@@ -242,7 +242,10 @@ describe("planner Outlook contacts (read-only, opt-in)", () => {
 		expect(await listContacts(env2)).toEqual({ granted: false, contacts: [] });
 	});
 
-	it("if contacts access is taken back, To Do and OneNote keep working", async () => {
+	it.each([
+		["contacts", CONTACTS_SCOPE, [WITH, SCOPES], true, false],
+		["To Do", "Tasks.ReadWrite", [WITH, SCOPES, `${BASE_SCOPES} ${CONTACTS_SCOPE}`], false, true],
+	])("if %s access is taken back, everything else keeps working", async (_what, refused, tried, tasks, contacts) => {
 		const env = makeEnv();
 		await signIn(env, "old", WITH, 1);
 		const asked: string[] = [];
@@ -251,13 +254,13 @@ describe("planner Outlook contacts (read-only, opt-in)", () => {
 			if (!String(input).startsWith("https://login.microsoftonline.com/")) return realFetch(input as any, init);
 			const scope = new URLSearchParams(String(init?.body)).get("scope")!;
 			asked.push(scope);
-			if (scope.includes(CONTACTS_SCOPE)) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+			if (scope.includes(refused)) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
 			return new Response(JSON.stringify({ access_token: "new", refresh_token: "r2", expires_in: 3600, scope }));
 		});
 		try { expect((await graph(env, "/me/onenote/notebooks")).ok).toBe(true); } finally { vi.unstubAllGlobals(); }
-		expect(asked).toEqual([WITH, SCOPES]);
-		expect(await hasTasksScope(env)).toBe(true);
-		expect(await hasContactsScope(env)).toBe(false);
+		expect(asked).toEqual(tried);
+		expect(await hasTasksScope(env)).toBe(tasks);
+		expect(await hasContactsScope(env)).toBe(contacts);
 	});
 });
 

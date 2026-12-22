@@ -107,7 +107,8 @@ async function accessToken(env: Env, forceRefresh = false): Promise<string> {
 	const granted = await grantedScopes(env);
 	const base = granted?.includes(TASKS_SCOPE.toLowerCase()) ? SCOPES : BASE_SCOPES;
 	// If contacts or To Do access was taken back on Microsoft's side, step down one at a time and keep the rest going.
-	const tries = [...(granted?.includes(CONTACTS_SCOPE.toLowerCase()) ? [`${base} ${CONTACTS_SCOPE}`] : []), ...(base === SCOPES ? [SCOPES] : []), BASE_SCOPES];
+	const contacts = granted?.includes(CONTACTS_SCOPE.toLowerCase()) ? ` ${CONTACTS_SCOPE}` : "";
+	const tries = [...new Set([base + contacts, base, BASE_SCOPES + contacts, BASE_SCOPES])];
 	let t: TokenResponse | undefined;
 	for (const [i, scope] of tries.entries()) {
 		try {
