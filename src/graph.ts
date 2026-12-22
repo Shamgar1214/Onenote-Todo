@@ -69,6 +69,10 @@ interface TokenResponse {
 	error_description?: string;
 }
 
+/** Microsoft said no to what was asked for, as opposed to a network error or an outage. */
+class Refused extends Error {}
+const REFUSALS = new Set(["invalid_grant", "invalid_scope", "consent_required", "interaction_required"]);
+
 export async function exchangeCode(env: Env, code: string, verifier: string, scope = SCOPES): Promise<TokenResponse> {
 	const t = await tokenCall(env, { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: env.PUBLIC_URL + "/auth/callback" }, scope);
 	if (!t.scope) t.scope = scope; // Microsoft normally says what was granted; if not, assume what we asked for
@@ -79,7 +83,7 @@ async function tokenCall(env: Env, params: Record<string, string>, scope = SCOPE
 	const body = new URLSearchParams({ client_id: env.MS_CLIENT_ID, client_secret: env.MS_CLIENT_SECRET, scope, ...params });
 	const r = await fetch(authority(env) + "/token", { method: "POST", body });
 	const j = (await r.json()) as TokenResponse;
-	if (!r.ok || j.error) throw new Error(`Microsoft sign-in failed: ${j.error ?? r.status} ${j.error_description ?? ""}`.trim());
+	if (!r.ok || j.error) throw new (REFUSALS.has(j.error ?? "") ? Refused : Error)(`Microsoft sign-in failed: ${j.error ?? r.status} ${j.error_description ?? ""}`.trim());
 	return j;
 }
 
@@ -107,6 +111,7 @@ async function accessToken(env: Env, forceRefresh = false): Promise<string> {
 	const granted = await grantedScopes(env);
 	const base = granted?.includes(TASKS_SCOPE.toLowerCase()) ? SCOPES : BASE_SCOPES;
 	// If contacts or To Do access was taken back on Microsoft's side, step down one at a time and keep the rest going.
+	// Only on a refusal: after a passing outage, asking for less would save the smaller set and lose access for good.
 	const contacts = granted?.includes(CONTACTS_SCOPE.toLowerCase()) ? ` ${CONTACTS_SCOPE}` : "";
 	const tries = [...new Set([base + contacts, base, BASE_SCOPES + contacts, BASE_SCOPES])];
 	let t: TokenResponse | undefined;
@@ -116,7 +121,7 @@ async function accessToken(env: Env, forceRefresh = false): Promise<string> {
 			if (i > 0 && !t.scope) t.scope = scope;
 			break;
 		} catch (e) {
-			if (i === tries.length - 1) throw e;
+			if (!(e instanceof Refused) || i === tries.length - 1) throw e;
 		}
 	}
 	if (!t) throw new NotSignedIn();

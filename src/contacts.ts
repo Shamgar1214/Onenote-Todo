@@ -14,6 +14,9 @@ interface GraphContact {
 }
 const FIELDS = "$select=id,displayName,givenName,surname,companyName,jobTitle,emailAddresses,mobilePhone,businessPhones,homePhones&$top=500";
 const MAX = 5000;
+interface Folder { id: string }
+const FOLDER = "$select=id&$top=50";
+const MAX_FOLDERS = 20;
 
 export async function contactsStatus(env: Env): Promise<{ granted: boolean; connect_url: string }> {
 	return { granted: await hasContactsScope(env), connect_url: `${env.PUBLIC_URL}/auth/login?contacts=1` };
@@ -43,13 +46,16 @@ function shape(c: GraphContact): PlannerContact {
 	};
 }
 
-/** The main contacts folder and the folders next to it. granted is false when Microsoft refuses. */
+/** The main contacts folder and every other contacts folder (up to 20). granted is false when Microsoft refuses. */
 export async function listContacts(env: Env): Promise<{ granted: boolean; contacts: PlannerContact[] }> {
 	if (!(await hasContactsScope(env))) return { granted: false, contacts: [] };
 	try {
 		const all = await pages<GraphContact>(env, `/me/contacts?${FIELDS}`, MAX);
-		for (const f of await pages<{ id: string }>(env, "/me/contactFolders?$select=id&$top=20", 20)) {
-			if (all.length >= MAX) break;
+		// Every other folder, folders inside folders included.
+		const folders = await pages<Folder>(env, `/me/contactFolders?${FOLDER}`, MAX_FOLDERS);
+		for (let i = 0; i < folders.length && all.length < MAX; i++) {
+			const f = folders[i];
+			if (folders.length < MAX_FOLDERS) folders.push(...(await pages<Folder>(env, `/me/contactFolders/${encodeURIComponent(f.id)}/childFolders?${FOLDER}`, MAX_FOLDERS - folders.length)));
 			all.push(...(await pages<GraphContact>(env, `/me/contactFolders/${encodeURIComponent(f.id)}/contacts?${FIELDS}`, MAX - all.length)));
 		}
 		const seen = new Set<string>();

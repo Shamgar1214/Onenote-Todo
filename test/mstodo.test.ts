@@ -236,10 +236,21 @@ describe("planner Outlook contacts (read-only, opt-in)", () => {
 			{ name: "Ann Lee", email: "ann@example.com", phone: "555-0101", company: "Acme", title: "Pilot" },
 			{ name: "Bo Diaz", email: "bo@example.com", phone: "555-0102", company: "", title: "" },
 			{ name: "Cy Ode", email: "", phone: "555-0103", company: "", title: "" },
+			{ name: "Dee Fox", email: "", phone: "", company: "", title: "" },
 		]);
 		const env2 = makeEnv();
 		await signIn(env2, "fake-nocontacts", WITH);
 		expect(await listContacts(env2)).toEqual({ granted: false, contacts: [] });
+	});
+
+	it("a passing Microsoft outage doesn't lose any access", async () => {
+		const env = makeEnv();
+		await signIn(env, "old", WITH, 1);
+		let calls = 0;
+		vi.stubGlobal("fetch", async () => { calls++; return new Response(JSON.stringify({ error: "temporarily_unavailable" }), { status: 503 }); });
+		try { await expect(graph(env, "/me/onenote/notebooks")).rejects.toThrow(/temporarily_unavailable/); } finally { vi.unstubAllGlobals(); }
+		expect(calls).toBe(1);
+		expect(await hasContactsScope(env)).toBe(true);
 	});
 
 	it.each([
