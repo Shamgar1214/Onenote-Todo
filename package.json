@@ -14,7 +14,7 @@
 	"dependencies": {
 		"@cloudflare/workers-oauth-provider": "^1.4.2",
 		"@modelcontextprotocol/sdk": "^1.32.2",
-		"hono": "^4.13.23",
+		"hono": "^4.13.28",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
