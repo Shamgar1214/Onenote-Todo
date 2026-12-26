@@ -21,15 +21,78 @@
     return new Date(iso).toLocaleDateString();
   }
 
+  // Microsoft returns to /. The sign-in tab must not run a second copy of
+  // the offline queue while the first tab still owns the user's draft.
+  if (location.hash === "#/sign-back-in") {
+    sessionStorage.setItem("todo-login-tab", "1");
+    location.replace("/auth/login");
+    return;
+  }
+  var loginTab = window.sessionStorage && sessionStorage.getItem("todo-login-tab");
+  if (loginTab) sessionStorage.removeItem("todo-login-tab");
+
+  function connection(problem) {
+    $("connection").hidden = !problem;
+    $("connectionText").textContent = problem || "";
+  }
+
+  var expiry = 0;
+  function signedOut() {
+    expiry++;
+    if (!S.signedOut) {
+      S.signedOut = true;
+      // Commit an inline edit to the local queue before hiding private data.
+      if (document.activeElement?.isContentEditable) document.activeElement.blur();
+      if ($("inkSheet").open) { S.wasWriting = true; $("inkSheet").close(); }
+      if ($("settings").open) $("settings").close();
+      $("app").hidden = true;
+      $("signin").hidden = false;
+      if (S.state || S.outbox.length) {
+        $("signTitle").textContent = "You’re signed out";
+        $("signDetail").textContent = "Sync is paused. Sign in with Microsoft in the new tab, then come back here to continue.";
+        $("login").textContent = "Sign back in";
+        $("login").href = "/#/sign-back-in";
+        $("login").target = "_blank";
+      }
+    }
+    connection("");
+    throw Object.assign(new Error("signed-out"), { status: 401 });
+  }
+
   async function api(method, url, body) {
-    var r = await fetch(url, { method: method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
-    if (r.status === 401) { showSignIn(); var err401 = new Error("signed-out"); err401.status = 401; throw err401; }
-    var j = await r.json().catch(function () { return {}; });
+    var ink = url === "/api/ink", headers = { "X-Requested-With": "XMLHttpRequest" };
+    if (body) headers["Content-Type"] = ink ? "image/png" : "application/json";
+    var r;
+    try {
+      r = await fetch(url, { method: method, credentials: "same-origin", redirect: "manual", cache: "no-store",
+        headers: headers, body: body ? (ink ? body : JSON.stringify(body)) : undefined });
+    } catch (e) {
+      if (!S.signedOut || url === "/api/state") connection("Can’t connect to Todo. Check your connection.");
+      throw e;
+    }
+    if (r.status === 401 || r.type === "opaqueredirect" || [301, 302, 303, 307, 308].includes(r.status)) signedOut();
+    var j;
+    if (/text\/html/i.test(r.headers.get("Content-Type"))) {
+      if (/<title[^>]*>[^<]*(?:sign in|log in)[^<]*Cloudflare Access|\/cdn-cgi\/access\/login/i.test(await r.text())) signedOut();
+    } else {
+      j = await r.json().catch(function () { return null; });
+    }
+    // Never acknowledge a queued edit on a login page or invalid response.
+    if (r.ok && (!j || typeof j !== "object" || (url === "/api/state" && !Array.isArray(j.pages)))) {
+      connection("Todo returned an unexpected response.");
+      throw new Error("Unexpected response");
+    }
     if (!r.ok) {
-      var err = new Error(j.error || ("Error " + r.status));
+      if (url === "/api/state") connection(r.status === 403 ? "Access denied." : "Todo is unavailable.");
+      var err = new Error(j?.error || ("Error " + r.status));
       err.status = r.status;
       err.retryAfterMs = retryAfterMs(r);
       throw err;
+    }
+    // A valid app cookie can outlive the Microsoft connection (src/sync.ts).
+    if (url === "/api/sync" && j.result?.error === "Not signed in to Microsoft") {
+      S.microsoftExpired = true;
+      signedOut();
     }
     return j;
   }
@@ -62,11 +125,11 @@
   function isRetryable(e) { return e.status === 429 || (e.status >= 500 && e.status < 600); }
   function isNetworkError(e) { return !e.status || /Failed to fetch|NetworkError|Load failed/i.test(e.message || ""); }
   async function flush() {
-    if (flush.busy || !navigator.onLine) return renderSync();
+    if (flush.busy || S.signedOut || !navigator.onLine) return renderSync();
     if (flush.retryAt && flush.retryAt > Date.now()) return renderSync();
     flush.busy = true;
     try {
-      while (S.outbox.length) {
+      while (S.outbox.length && !S.signedOut) {
         var op = S.outbox[0];
         try { await api(op.method, op.url, op.body); flush._failures = 0; }
         catch (e) {
@@ -79,24 +142,36 @@
       }
     } finally { flush.busy = false; renderSync(); }
   }
-  window.addEventListener("online", function () { flush(); syncNow(); });
+  window.addEventListener("online", resume);
   window.addEventListener("offline", renderSync);
 
   // ---------- state ----------
-  function showSignIn() { $("app").hidden = true; $("signin").hidden = false; }
-
-  async function boot() {
-    var cached = load("state", null);
-    if (cached) { S.state = cached; showApp(); }
+  async function resume() {
+    if (document.hidden || S.checking || S.microsoftExpired) return;
+    var started = expiry;
+    S.checking = $("tryAgain").disabled = true;
     try {
-      S.state = await api("GET", "/api/state");
+      var state = await api("GET", "/api/state");
+      if (started !== expiry) return;
+      connection("");
+      if (loginTab) {
+        save("todo-signed-in", Date.now());
+        $("signin").hidden = false;
+        $("signTitle").textContent = "You’re signed in";
+        $("signDetail").textContent = "Return to your original Todo tab to continue.";
+        $("login").hidden = true;
+        return;
+      }
+      if (S.state && state.account !== S.state.account) signedOut();
+      S.signedOut = false;
+      S.state = state;
       save("state", S.state);
       showApp();
+      if (S.wasWriting) { S.wasWriting = false; $("inkSheet").showModal(); pad?.resize(); }
       flush();
       syncNow();
-    } catch (e) {
-      if (e.message !== "signed-out" && !cached) { showApp(); toast("Offline. Showing what was saved on this device."); }
-    }
+    } catch (e) { if (e.message !== "signed-out" && $("connection").hidden) connection("Todo is unavailable."); }
+    finally { S.checking = $("tryAgain").disabled = false; }
   }
 
   function showApp() {
@@ -108,7 +183,7 @@
   }
 
   async function syncNow() {
-    if (S.syncing || !navigator.onLine) return;
+    if (S.syncing || S.signedOut || loginTab || !navigator.onLine) return;
     S.syncing = true; renderSync();
     try {
       var r = await api("POST", "/api/sync", S.pageId ? { pageId: S.pageId } : {});
@@ -178,9 +253,10 @@
   }
 
   async function refreshPage() {
-    if (!S.pageId || !navigator.onLine) return;
+    if (!S.pageId || S.signedOut || !navigator.onLine || document.activeElement?.isContentEditable) return;
     try {
       var r = await api("GET", "/api/pages/" + encodeURIComponent(S.pageId));
+      if (S.signedOut || document.activeElement?.isContentEditable) return;
       // Keep local edits that are still in the outbox.
       S.page = r.page; S.items = r.items;
       applyOutboxTo(S.items);
@@ -309,15 +385,14 @@
   function updateAdd() { $("inkAdd").disabled = !$("inkText").value.trim(); }
 
   async function readInk() {
+    if (S.signedOut) return;
     var seq = ++readSeq;
     var png = await pad.toPng(); if (!png) return;
     if (!navigator.onLine) { $("readAsLabel").textContent = "Offline: type what you wrote"; return; }
     $("readAsLabel").textContent = "Reading…";
     try {
-      var r = await fetch("/api/ink", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "image/png" }, body: png });
-      var j = await r.json();
+      var j = await api("POST", "/api/ink", png);
       if (seq !== readSeq) return;
-      if (!r.ok) throw new Error(j.error || "failed");
       inkKey = j.key;
       if (j.candidates && j.candidates.length) {
         $("readAsLabel").textContent = "Read as";
@@ -351,6 +426,7 @@
   $("inkAdd").addEventListener("click", async function () {
     var text = $("inkText").value.trim(); if (!text) return;
     if ($("keepInk").checked && !pad.isEmpty() && !inkKey && navigator.onLine) await readInk();
+    if (S.signedOut) return;
     addTodo(text, $("inkHeading").value, $("keepInk").checked ? inkKey : null);
     $("inkSheet").close();
   });
@@ -409,10 +485,24 @@
   });
   $("syncChip").addEventListener("click", syncNow);
   $("syncChipPage").addEventListener("click", syncNow);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden && S.state) { flush(); syncNow(); } });
+  $("tryAgain").addEventListener("click", resume);
+  window.addEventListener("storage", function (e) {
+    // A return signal only triggers a fresh identity check. It cannot unlock
+    // the app or send queued edits by itself.
+    if (e.key === "todo-signed-in" && e.newValue && S.signedOut) {
+      S.microsoftExpired = false;
+      resume();
+    }
+  });
+  window.addEventListener("focus", function () { if (S.signedOut || !$("connection").hidden) resume(); });
+  document.addEventListener("visibilitychange", resume);
   setInterval(function () { if (!document.hidden) { renderSync(); refreshPage(); } }, 60000);
-  setInterval(function () { if (!document.hidden) syncNow(); }, 5 * 60000);
+  setInterval(function () { if (!document.hidden && !loginTab) resume(); }, 5 * 60000);
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
-  boot();
+  if (!loginTab) {
+    S.state = load("state", null);
+    if (S.state) showApp();
+  }
+  resume();
 })();

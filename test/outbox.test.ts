@@ -59,6 +59,8 @@ class FakeElement {
 	disabled = false;
 	type = "";
 	href = "";
+	target = "";
+	open = false;
 	attrs = new Map<string, string>();
 	handlers = new Map<string, Array<(e: any) => void>>();
 	classList = new FakeClassList(this);
@@ -88,8 +90,8 @@ class FakeElement {
 	getAttribute(k: string): string | null {
 		return this.attrs.get(k) ?? null;
 	}
-	showModal() {}
-	close() {}
+	showModal() { this.open = true; }
+	close() { this.open = false; }
 	focus() {}
 	blur() {}
 }
@@ -168,9 +170,16 @@ interface Harness {
 	pendingTimers(): FakeTimer[];
 	fireTimer(timer: FakeTimer): void;
 	el(id: string): FakeElement;
+	dispatch(type: string, event?: object): void;
+	location: { href: string };
 }
 
-function loadApp(storage: StorageLike, opHandler: OpHandler): Harness {
+function loadApp(storage: StorageLike, opHandler: OpHandler, options: {
+	state?: () => ResponseLike;
+	sync?: () => ResponseLike;
+	session?: StorageLike;
+	hash?: string;
+} = {}): Harness {
 	const doc = new FakeDocument();
 	const calls: FetchCall[] = [];
 	const timers: FakeTimer[] = [];
@@ -183,8 +192,8 @@ function loadApp(storage: StorageLike, opHandler: OpHandler): Harness {
 			body: typeof init.body === "string" ? JSON.parse(init.body) : init.body,
 		};
 		calls.push(call);
-		if (call.method === "GET" && url === "/api/state") return respond(200, STATE);
-		if (call.method === "POST" && url === "/api/sync") return respond(200, { state: STATE, result: { read: 0, pushed: 0 } });
+		if (call.method === "GET" && url === "/api/state") return options.state?.() ?? respond(200, STATE);
+		if (call.method === "POST" && url === "/api/sync") return options.sync?.() ?? respond(200, { state: STATE, result: { read: 0, pushed: 0 } });
 		return opHandler(call);
 	};
 
@@ -202,7 +211,8 @@ function loadApp(storage: StorageLike, opHandler: OpHandler): Harness {
 	sandbox.window = sandbox;
 	sandbox.document = doc;
 	sandbox.navigator = { onLine: true };
-	sandbox.location = { hash: "", origin: "http://localhost", href: "http://localhost/" };
+	sandbox.location = { hash: options.hash ?? "", origin: "http://localhost", href: "http://localhost/", replace(url: string) { this.href = url; } };
+	sandbox.sessionStorage = options.session ?? memoryStorage();
 	sandbox.localStorage = storage;
 	sandbox.fetch = fetchStub;
 	sandbox.crypto = globalThis.crypto;
@@ -234,6 +244,8 @@ function loadApp(storage: StorageLike, opHandler: OpHandler): Harness {
 			timer.cb();
 		},
 		el: (id) => doc.getElementById(id),
+		dispatch(type, event = {}) { for (const fn of windowHandlers.get(type) ?? []) fn(event); },
+		location: sandbox.location,
 	};
 }
 
@@ -358,5 +370,87 @@ describe("offline outbox flush", () => {
 		expect(readOutbox(storage)).toEqual([OP1, OP2]);
 		expect(opCalls(h).map((c) => c.url)).toEqual([OP1.url]);
 		expect(h.el("signin").hidden).toBe(false);
+		expect(h.el("app").hidden).toBe(true);
+		expect(h.el("signTitle").textContent).toBe("You’re signed out");
+		expect(h.el("login").textContent).toBe("Sign back in");
+		expect(h.el("login").target).toBe("_blank");
+	});
+});
+
+describe("signing back in", () => {
+	it("the login tab never flushes edits and the original tab restores the draft for the same account", async () => {
+		const storage = memoryStorage(), session = memoryStorage();
+		seedOutbox(storage, [OP1]);
+		let account = STATE.account;
+		let accepted = false;
+		const h = loadApp(storage, () => accepted ? respond(200, {}) : respond(401, {}), {
+			state: () => account ? respond(200, { ...STATE, account }) : respond(401, {}),
+		});
+		h.el("newText").value = "unfinished";
+		h.el("inkText").value = "pen draft";
+		h.el("inkSheet").showModal();
+		await until(() => h.el("app").hidden, "privacy screen");
+		expect(h.el("inkSheet").open).toBe(false);
+		const start = loadApp(storage, () => respond(500, {}), { session, hash: h.el("login").href.slice(1) });
+		expect(start.location.href).toBe("/auth/login");
+		expect(start.calls).toHaveLength(0);
+		const back = loadApp(storage, () => respond(500, {}), { session });
+		await until(() => back.el("signTitle").textContent === "You’re signed in", "login callback");
+		expect(back.calls.map(c => c.url)).toEqual(["/api/state"]);
+		expect(readOutbox(storage)).toEqual([OP1]);
+		account = "other@example.invalid";
+		h.dispatch("focus");
+		await settle();
+		expect(h.el("app").hidden).toBe(true);
+		expect(opCalls(h)).toHaveLength(1);
+		account = STATE.account;
+		accepted = true;
+		h.dispatch("focus");
+		await until(() => !h.el("app").hidden && !readOutbox(storage).length, "same-account recovery");
+		expect(opCalls(h)).toHaveLength(2);
+		expect(h.el("newText").value).toBe("unfinished");
+		expect(h.el("inkSheet").open).toBe(true);
+		expect(h.el("inkText").value).toBe("pen draft");
+	});
+
+	it("the Microsoft sync failure stays signed out until a new login returns", async () => {
+		let expired = true;
+		const h = loadApp(memoryStorage(), () => respond(500, {}), {
+			sync: () => respond(200, { state: STATE, result: { error: expired ? "Not signed in to Microsoft" : null } }),
+		});
+		await until(() => h.el("app").hidden, "Microsoft sign-out");
+		h.dispatch("focus");
+		await settle();
+		expect(h.el("app").hidden).toBe(true);
+		expired = false;
+		h.dispatch("storage", { key: "todo-signed-in", newValue: "1" });
+		await until(() => !h.el("app").hidden, "verified login");
+	});
+
+	it("an Access login page is never acknowledged as a successful write", async () => {
+		const storage = memoryStorage();
+		seedOutbox(storage, [OP1, OP2]);
+		const login = { ...respond(200, {}, { "Content-Type": "text/html" }), text: async () => "<title>Sign in · Cloudflare Access</title>" };
+		const h = loadApp(storage, () => login);
+		await until(() => h.el("app").hidden, "login response");
+		expect(readOutbox(storage)).toEqual([OP1, OP2]);
+		expect(opCalls(h)).toHaveLength(1);
+	});
+
+	it("a cold start without a connection can retry without losing the outbox", async () => {
+		const storage = memoryStorage();
+		seedOutbox(storage, [OP1]);
+		let online = false;
+		const h = loadApp(storage, () => respond(200, {}), {
+			state() { if (!online) throw new TypeError("Failed to fetch"); return respond(200, STATE); },
+		});
+		await until(() => h.el("connectionText").textContent.includes("Can’t connect"), "offline warning");
+		expect(readOutbox(storage)).toEqual([OP1]);
+		expect(h.el("connection").hidden).toBe(false);
+		online = true;
+		h.el("tryAgain").handlers.get("click")![0]({});
+		await until(() => readOutbox(storage).length === 0, "successful retry");
+		expect(h.el("connection").hidden).toBe(true);
+		expect(opCalls(h)).toHaveLength(1);
 	});
 });
