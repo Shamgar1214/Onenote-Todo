@@ -416,3 +416,10 @@
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
   boot();
 })();
+
+document.getElementById('items').addEventListener('click', event => {
+  const row = event.target.closest('.item');
+  if (!row) return;
+  for (const previous of event.currentTarget.querySelectorAll('.item.selected')) previous.classList.remove('selected');
+  row.classList.add('selected');
+});
