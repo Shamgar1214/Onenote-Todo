@@ -42,13 +42,13 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 function page(title: string, body: string) {
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
-<style>
-body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1.25rem;color:#1d1d1f;background:#fafaf7}
+<style>@font-face{font-family:"DM Sans";src:url("/dm-sans.woff2") format("woff2");font-weight:100 1000;font-display:swap}
+body{font:16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1.25rem;color:#1d1d1f;background:#fafaf7}
 @media(prefers-color-scheme:dark){body{color:#eee;background:#1b1b1d}.box{background:#26262a!important;border-color:#3a3a3f!important}}
 h1{font-size:1.35rem;line-height:1.3;margin:0 0 1rem}.box{background:#fff;border:1px solid #e3e3de;border-radius:12px;padding:1rem 1.1rem;margin:1rem 0}
-.warn{color:#b3261e;font-weight:600}button{font:inherit;padding:.6rem 1.2rem;border-radius:999px;border:1px solid #888;background:transparent;color:inherit;cursor:pointer}
-button.primary{background:#7a3ff2;border-color:#7a3ff2;color:#fff}.row{display:flex;gap:.6rem;margin-top:1.2rem}small{opacity:.75}
-</style></head><body>${body}</body></html>`;
+.warn{color:#b3261e;font-weight:600}button{font:inherit;padding:.6rem 1.2rem;border-radius:5px;border:1px solid #888;background:transparent;color:inherit;cursor:pointer}
+button.primary{background:#245bb3;border-color:#245bb3;color:#fff}.row{display:flex;gap:.6rem;margin-top:1.2rem}small{opacity:.75}
+@media(prefers-color-scheme:dark){body{background:#101b30;color:#eff6ff}.box{background:#182943!important}button.primary{background:#8bbbff;color:#101b30}.warn{color:#ffd08c}}</style></head><body>${body}</body></html>`;
 }
 
 function consentPage(d: ConsentDescription, handle: string, account: string) {
