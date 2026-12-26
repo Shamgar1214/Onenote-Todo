@@ -9,3 +9,5 @@ Bundled DM Sans, blue approval page, system themes, task bands and selection edg
 ## Delivery
 
 Branch `style/ontm-1` targets `main`. The changes are for review. No merge or deployment is included. Review the changed screens and complete outstanding device checks before release.
+
+The offline shell now precaches the picker and DM Sans. Rechecked all 53 tests and TypeScript. A local Edge check with synthetic pages exercised handwriting heading selection and cancel on desktop and phone widths in both themes.
