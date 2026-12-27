@@ -17,11 +17,14 @@ button{font:inherit;color:inherit}
 .logo svg{width:16px;height:16px;stroke-width:3}
 .muted{color:var(--muted)}.small{font-size:13px}
 
-.signin{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+body{display:flex;flex-direction:column}
+.connection{display:flex;align-items:center;justify-content:center;gap:12px;flex:none;padding:calc(6px + env(safe-area-inset-top)) 12px 6px;color:var(--warn);background:var(--warn-soft);font-size:14px;font-weight:600}
+.connection .btn{flex:none;min-height:44px}
+.signin{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
 .signin-card{max-width:360px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .signin-card h1{margin:4px 0 0;font-size:28px}.signin-card p{margin:0 0 12px;color:var(--muted);line-height:1.5}
 
-.app{display:flex;height:100%}
+.app{display:flex;flex:1;min-height:0}
 .groups{width:300px;flex:none;background:var(--card);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:14px;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:0 6px;font-weight:700;font-size:17px}
 .brand .icon-btn{margin-left:auto}

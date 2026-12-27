@@ -11,12 +11,16 @@
 <script type="module" src="/dropdown.js"></script>
 </head>
 <body>
+<div id="connection" class="connection" hidden>
+  <span id="connectionText" role="alert"></span>
+  <button id="tryAgain" class="btn" type="button">Try again</button>
+</div>
 <div id="signin" class="signin" hidden>
   <div class="signin-card">
     <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
-    <h1>Todo</h1>
-    <p>Your OneNote to-dos, as a list you can tick, type into or write on.</p>
-    <a class="btn primary" href="/auth/login">Sign in with Microsoft</a>
+    <h1 id="signTitle" role="alert">Todo</h1>
+    <p id="signDetail">Your OneNote to-dos, as a list you can tick, type into or write on.</p>
+    <a id="login" class="btn primary" href="/auth/login" rel="noopener">Sign in with Microsoft</a>
   </div>
 </div>
 
