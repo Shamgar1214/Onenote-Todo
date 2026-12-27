@@ -1,6 +1,6 @@
 // App-shell cache. API and auth requests always go to the network.
-const CACHE = 'todo-shell-v3';
-const SHELL = ['/', '/index.html', '/app.css', '/app.js', '/ink.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'todo-shell-v4';
+const SHELL = ['/', '/index.html', '/app.css', '/app.js', '/dropdown.js', '/dm-sans.woff2', '/ink.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

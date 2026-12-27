@@ -15,4 +15,4 @@ Code commit `428e9fb` on `fix/visible-signed-out` was pushed as [PR #8](https://
 - `npm run type-check`, `node --check public/app.js`, `node --check public/sw.js` and Git whitespace checks passed.
 - Read-only comparison of deployed public files with base `03c4fe2` found matching service worker code. The deployed HTML, CSS and app script predate main's mobile sync indicators and outbox retry handling.
 
-Before release, review the deployment differences and verify a Microsoft sign-in round trip with pending edits in a browser and an installed PWA. Real sign-in, installed PWA storage sharing and service worker upgrade remain untested. Obtain merge approval before merging.
+Release approved. Reconciled main's updated style, dropdown and font from #7. Both branches used cache v3, so the combined app shell uses v4 with all assets preserved. Rechecked 57 tests, TypeScript, client syntax and whitespace. Real sign-in, installed PWA storage sharing and service worker upgrade remain untested.
